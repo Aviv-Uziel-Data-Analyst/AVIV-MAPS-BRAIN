@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MyBrain 1-click setup for macOS (and Linux). Safe to re-run any time.
+# MyBrain 1-click setup & restore for macOS (and Linux). Safe to re-run any time.
 # Usage:
 #   Full setup (pointers + skills + optional 5-min macOS LaunchAgent sync):
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh"
@@ -7,18 +7,22 @@
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --check
 #   Skip registering the 5-minute background sync LaunchAgent:
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --no-sync-task
-#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; backup is still created):
+#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; original snapshot is preserved):
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --force
+#   Restore your exact pre-MyBrain global instruction files & remove MyBrain wiring (keeps the MyBrain folder untouched):
+#     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --restore
 set -euo pipefail
 
 CHECK=0
 NO_SYNC_TASK=0
 FORCE=0
+RESTORE=0
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
     --no-sync-task) NO_SYNC_TASK=1 ;;
     --force) FORCE=1 ;;
+    --restore) RESTORE=1 ;;
   esac
 done
 
@@ -27,8 +31,123 @@ BRAIN="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SKILL_SRC="$BRAIN/_SYSTEM/skills"
 ALERT_FILE="$BRAIN/_SYSTEM/ALERTS.md"
 SYNC_SH="$SCRIPT_DIR/sync_brain.sh"
+BACKUP_DIR="$HOME/.mybrain-backup/pre-mybrain"
+MANIFEST="$BACKUP_DIR/manifest.txt"
+PLIST="$HOME/Library/LaunchAgents/com.mybrain.autosync.plist"
 CHANGES=0
 ISSUES=0
+
+save_pre_mybrain_snapshot() {
+  [ -f "$MANIFEST" ] && return 0
+  if [ "$CHECK" -eq 1 ]; then
+    echo "  would change: save original pre-MyBrain snapshot in $BACKUP_DIR"
+    CHANGES=$((CHANGES + 1))
+    return 0
+  fi
+  mkdir -p "$BACKUP_DIR"
+  {
+    echo "# Saved before MyBrain setup on $(date '+%Y-%m-%d %H:%M:%S')"
+    for PAIR in "gemini:gemini_GEMINI.md:$HOME/.gemini/GEMINI.md" \
+                "claude:claude_CLAUDE.md:$HOME/.claude/CLAUDE.md" \
+                "codex:codex_AGENTS.md:$HOME/.codex/AGENTS.md"; do
+      KEY="${PAIR%%:*}"
+      REST="${PAIR#*:}"
+      BFILE="${REST%%:*}"
+      TARGET="${REST#*:}"
+      if [ -f "$TARGET" ]; then
+        if grep -q "# Global Brain Pointer - MyBrain" "$TARGET" 2>/dev/null; then
+          echo "$KEY=mybrain"
+        else
+          cp "$TARGET" "$BACKUP_DIR/$BFILE"
+          echo "$KEY=existed"
+        fi
+      else
+        echo "$KEY=absent"
+      fi
+    done
+  } > "$MANIFEST"
+  echo "  updated: saved original pre-MyBrain snapshot in $BACKUP_DIR"
+  CHANGES=$((CHANGES + 1))
+}
+
+# --- RESTORE MODE: revert global pointers, skill links, and LaunchAgent to exact pre-MyBrain state ---
+if [ "$RESTORE" -eq 1 ]; then
+  echo "MyBrain RESTORE mode (reverts global AI wiring; leaves $BRAIN untouched)"
+  if [ ! -f "$MANIFEST" ]; then
+    echo "  note: no snapshot found at $MANIFEST; will only remove active MyBrain pointer files."
+  fi
+
+  for PAIR in "gemini:gemini_GEMINI.md:$HOME/.gemini/GEMINI.md" \
+              "claude:claude_CLAUDE.md:$HOME/.claude/CLAUDE.md" \
+              "codex:codex_AGENTS.md:$HOME/.codex/AGENTS.md"; do
+    KEY="${PAIR%%:*}"
+    REST="${PAIR#*:}"
+    BFILE="${REST%%:*}"
+    TARGET="${REST#*:}"
+    PREV=""
+    if [ -f "$MANIFEST" ]; then
+      PREV="$(grep "^${KEY}=" "$MANIFEST" 2>/dev/null | head -n 1 | cut -d= -f2 || true)"
+    fi
+    if [ "$PREV" = "existed" ] && [ -f "$BACKUP_DIR/$BFILE" ]; then
+      if [ "$CHECK" -eq 1 ]; then
+        echo "  would restore: $TARGET from $BACKUP_DIR/$BFILE"
+      else
+        mkdir -p "$(dirname "$TARGET")"
+        cp "$BACKUP_DIR/$BFILE" "$TARGET"
+        echo "  restored: $TARGET from $BACKUP_DIR/$BFILE"
+      fi
+      CHANGES=$((CHANGES + 1))
+    elif [ -f "$TARGET" ]; then
+      if grep -q "# Global Brain Pointer - MyBrain" "$TARGET" 2>/dev/null; then
+        if [ "$CHECK" -eq 1 ]; then
+          echo "  would remove: MyBrain pointer $TARGET"
+        else
+          rm -f "$TARGET"
+          echo "  removed: MyBrain pointer $TARGET"
+        fi
+        CHANGES=$((CHANGES + 1))
+      else
+        echo "  kept: $TARGET (does not contain a MyBrain pointer)"
+      fi
+    else
+      echo "  ok: $TARGET already absent"
+    fi
+  done
+
+  if [ -d "$SKILL_SRC" ]; then
+    for SKILL_DIR in "$SKILL_SRC"/*/; do
+      [ -d "$SKILL_DIR" ] || continue
+      SKILL_NAME="$(basename "$SKILL_DIR")"
+      SKILL_TARGET="${SKILL_DIR%/}"
+      for USER_SKILLS in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+        LINK="$USER_SKILLS/$SKILL_NAME"
+        if [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$SKILL_TARGET" ]; then
+          if [ "$CHECK" -eq 1 ]; then
+            echo "  would unlink: $LINK"
+          else
+            rm -f "$LINK"
+            echo "  unlinked: $LINK"
+          fi
+          CHANGES=$((CHANGES + 1))
+        fi
+      done
+    done
+  fi
+
+  if [ -f "$PLIST" ]; then
+    if [ "$CHECK" -eq 1 ]; then
+      echo "  would remove: LaunchAgent $PLIST"
+    else
+      launchctl unload "$PLIST" >/dev/null 2>&1 || true
+      rm -f "$PLIST"
+      echo "  removed: LaunchAgent $PLIST"
+    fi
+    CHANGES=$((CHANGES + 1))
+  fi
+
+  echo "RESTORE DONE: $CHANGES change(s), $ISSUES issue(s). Your notes in $BRAIN were NOT deleted."
+  exit 0
+fi
 
 echo "MyBrain setup at: $BRAIN"
 
@@ -71,6 +190,8 @@ The only exception is an isolated code-only bugfix in a workspace with its own s
 If the conversation was compacted and PROTOCOL.md is no longer in context, read it again.
 Never add rules to this file. Rules are added only in PROTOCOL.md."
 
+save_pre_mybrain_snapshot
+
 for TARGET in "$HOME/.gemini/GEMINI.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/AGENTS.md"; do
   if [ -f "$TARGET" ] && [ "$(cat "$TARGET")" = "$GLOBAL_POINTER" ]; then
     echo "  ok: $TARGET"
@@ -78,8 +199,8 @@ for TARGET in "$HOME/.gemini/GEMINI.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/
   fi
   if [ -f "$TARGET" ] && [ -s "$TARGET" ] && ! grep -q "# Global Brain Pointer - MyBrain" "$TARGET"; then
     if [ "$FORCE" -eq 0 ]; then
-      echo "  ! SKIPPED $TARGET - existing custom instructions detected!"
-      echo "    Migrate them into MyBrain first (style/preferences -> 01_IDENTITY/PROFILE.md, global agent rules -> _SYSTEM/PROTOCOL.md, project rules -> 02_PROJECTS/<slug>/MEMORY.md), then re-run with --force (a backup will still be saved)."
+      echo "  ! SKIPPED $TARGET - existing custom instructions detected! Original snapshot saved in $BACKUP_DIR."
+      echo "    Migrate them into MyBrain first (style/preferences -> 01_IDENTITY/PROFILE.md, global agent rules -> _SYSTEM/PROTOCOL.md, project rules -> 02_PROJECTS/<slug>/MEMORY.md), then re-run with --force (you can always revert later with --restore)."
       ISSUES=$((ISSUES + 1))
       continue
     fi
@@ -94,7 +215,7 @@ for TARGET in "$HOME/.gemini/GEMINI.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/
     cp "$TARGET" "${TARGET}.backup-$(date '+%Y%m%d-%H%M%S')"
   fi
   printf "%s\n" "$GLOBAL_POINTER" > "$TARGET"
-  echo "  updated: $TARGET"
+  echo "  updated: $TARGET (original preserved in $BACKUP_DIR)"
   CHANGES=$((CHANGES + 1))
 done
 
@@ -147,7 +268,6 @@ fi
 # 4. Optional: Silent 5-minute Git auto-sync via macOS LaunchAgent
 if [ "$NO_SYNC_TASK" -eq 0 ] && [ "$(uname -s)" = "Darwin" ]; then
   echo "Checking macOS 5-minute LaunchAgent sync..."
-  PLIST="$HOME/Library/LaunchAgents/com.mybrain.autosync.plist"
   PLIST_CONTENT="<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
 <plist version=\"1.0\">

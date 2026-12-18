@@ -1,4 +1,4 @@
-# MyBrain 1-click setup for Windows 10 & Windows 11 (safe to re-run any time).
+# MyBrain 1-click setup & restore for Windows 10 & Windows 11 (safe to re-run any time).
 # Usage:
 #   Full setup (pointers + skills + silent 5-min Git sync):
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1"
@@ -6,19 +6,33 @@
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Check
 #   Skip registering the 5-minute sync scheduled task:
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -NoSyncTask
-#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; backup is still created):
+#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; original snapshot is preserved):
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Force
+#   Restore your exact pre-MyBrain global instruction files & remove MyBrain wiring (keeps the MyBrain folder untouched):
+#     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Restore
 # Keep this file ASCII-only for Windows PowerShell 5.1 compatibility.
-param([switch]$Check, [switch]$NoSyncTask, [switch]$Force)
+param([switch]$Check, [switch]$NoSyncTask, [switch]$Force, [switch]$Restore)
 
 $ErrorActionPreference = "Stop"
-$scripts   = $PSScriptRoot
-$brain     = (Resolve-Path (Join-Path $scripts "..\..")).Path
-$skillSrc  = Join-Path $brain "_SYSTEM\skills"
-$alertFile = Join-Path $brain "_SYSTEM\ALERTS.md"
-$utf8      = [System.Text.UTF8Encoding]::new($false)
-$changes   = New-Object System.Collections.ArrayList
-$issues    = New-Object System.Collections.ArrayList
+$scripts    = $PSScriptRoot
+$brain      = (Resolve-Path (Join-Path $scripts "..\..")).Path
+$skillSrc   = Join-Path $brain "_SYSTEM\skills"
+$alertFile  = Join-Path $brain "_SYSTEM\ALERTS.md"
+$backupDir  = Join-Path $env:USERPROFILE ".mybrain-backup\pre-mybrain"
+$manifest   = Join-Path $backupDir "manifest.txt"
+$utf8       = [System.Text.UTF8Encoding]::new($false)
+$changes    = New-Object System.Collections.ArrayList
+$issues     = New-Object System.Collections.ArrayList
+
+$pointerSpecs = @(
+    @{ Key = "gemini"; File = "gemini_GEMINI.md"; Target = (Join-Path $env:USERPROFILE ".gemini\GEMINI.md") }
+    @{ Key = "claude"; File = "claude_CLAUDE.md"; Target = (Join-Path $env:USERPROFILE ".claude\CLAUDE.md") }
+    @{ Key = "codex";  File = "codex_AGENTS.md";  Target = (Join-Path $env:USERPROFILE ".codex\AGENTS.md")  }
+)
+$skillTargetDirs = @(
+    (Join-Path $env:USERPROFILE ".claude\skills"),
+    (Join-Path $env:USERPROFILE ".agents\skills")
+)
 
 function Write-Step([string]$text) { Write-Host $text }
 function Add-Issue([string]$text) { [void]$issues.Add($text); Write-Step "  ! $text" }
@@ -27,6 +41,83 @@ function Invoke-Change([string]$what, [scriptblock]$action) {
     if ($Check) { Write-Host "  would change: $what"; [void]$changes.Add($what); return }
     try { & $action; Write-Step "  updated: $what"; [void]$changes.Add($what) }
     catch { Add-Issue "$what failed: $($_.Exception.Message)" }
+}
+
+function Save-PreMyBrainSnapshot {
+    # Saves the user's original global instruction files ONCE before MyBrain ever modifies them
+    if (Test-Path $manifest) { return }
+    Invoke-Change "save original pre-MyBrain snapshot in $backupDir" {
+        New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+        $lines = New-Object System.Collections.ArrayList
+        [void]$lines.Add("# Saved before MyBrain setup on $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
+        foreach ($spec in $pointerSpecs) {
+            if (Test-Path $spec.Target) {
+                $raw = [System.IO.File]::ReadAllText($spec.Target)
+                if ($raw -match "# Global Brain Pointer - MyBrain") {
+                    [void]$lines.Add("$($spec.Key)=mybrain")
+                } else {
+                    Copy-Item $spec.Target (Join-Path $backupDir $spec.File) -Force
+                    [void]$lines.Add("$($spec.Key)=existed")
+                }
+            } else {
+                [void]$lines.Add("$($spec.Key)=absent")
+            }
+        }
+        [System.IO.File]::WriteAllText($manifest, (($lines -join "`r`n") + "`r`n"), $utf8)
+    }
+}
+
+# --- RESTORE MODE: revert global pointers, skill links, and sync task to exact pre-MyBrain state ---
+if ($Restore) {
+    Write-Step "MyBrain RESTORE mode (reverts global AI wiring; leaves $brain untouched)"
+    $state = @{}
+    if (Test-Path $manifest) {
+        foreach ($line in Get-Content $manifest) {
+            if ($line -match "^(gemini|claude|codex)=(.+)$") { $state[$Matches[1]] = $Matches[2].Trim() }
+        }
+    } else {
+        Write-Step "  note: no snapshot found at $manifest; will only remove active MyBrain pointer files."
+    }
+
+    foreach ($spec in $pointerSpecs) {
+        $prev = $state[$spec.Key]
+        $snapFile = Join-Path $backupDir $spec.File
+        if ($prev -eq "existed" -and (Test-Path $snapFile)) {
+            Invoke-Change "restore original $($spec.Target) from $snapFile" {
+                New-Item -ItemType Directory -Force -Path (Split-Path $spec.Target -Parent) | Out-Null
+                Copy-Item $snapFile $spec.Target -Force
+            }
+        } elseif (Test-Path $spec.Target) {
+            $cur = [System.IO.File]::ReadAllText($spec.Target)
+            if ($cur -match "# Global Brain Pointer - MyBrain") {
+                Invoke-Change "remove MyBrain pointer $($spec.Target)" { Remove-Item $spec.Target -Force }
+            } else {
+                Write-Step "  kept: $($spec.Target) (does not contain a MyBrain pointer)"
+            }
+        } else {
+            Write-Step "  ok: $($spec.Target) already absent"
+        }
+    }
+
+    if (Test-Path $skillSrc) {
+        foreach ($userSkills in $skillTargetDirs) {
+            foreach ($skill in Get-ChildItem $skillSrc -Directory) {
+                $link = Join-Path $userSkills $skill.Name
+                $item = Get-Item $link -Force -ErrorAction SilentlyContinue
+                if ($item -and $item.LinkType -and (@($item.Target)[0] -eq $skill.FullName)) {
+                    Invoke-Change "unlink skill $($skill.Name) from $userSkills" { [System.IO.Directory]::Delete($link) }
+                }
+            }
+        }
+    }
+
+    $task = Get-ScheduledTask -TaskName "MyBrainAutoSync" -ErrorAction SilentlyContinue
+    if ($task) {
+        Invoke-Change "remove scheduled task MyBrainAutoSync" { Unregister-ScheduledTask -TaskName "MyBrainAutoSync" -Confirm:$false }
+    }
+
+    Write-Step "RESTORE DONE: $($changes.Count) change(s), $($issues.Count) issue(s). Your notes in $brain were NOT deleted."
+    exit 0
 }
 
 function Test-RealPython {
@@ -81,12 +172,10 @@ If the conversation was compacted and PROTOCOL.md is no longer in context, read 
 Never add rules to this file. Rules are added only in PROTOCOL.md.
 "@
 
-$pointerTargets = @(
-    (Join-Path $env:USERPROFILE ".gemini\GEMINI.md"),
-    (Join-Path $env:USERPROFILE ".claude\CLAUDE.md"),
-    (Join-Path $env:USERPROFILE ".codex\AGENTS.md")
-)
-foreach ($target in $pointerTargets) {
+Save-PreMyBrainSnapshot
+
+foreach ($spec in $pointerSpecs) {
+    $target = $spec.Target
     $exists = Test-Path $target
     $current = if ($exists) { [System.IO.File]::ReadAllText($target) } else { "" }
     if ($exists -and (($current -replace "`r", "").TrimEnd() -ceq ($globalPointer -replace "`r", "").TrimEnd())) {
@@ -95,10 +184,10 @@ foreach ($target in $pointerTargets) {
     }
     $hasCustomRules = $exists -and ($current.Trim().Length -gt 0) -and ($current -notmatch "# Global Brain Pointer - MyBrain")
     if ($hasCustomRules -and -not $Force) {
-        Add-Issue "SKIPPED $target - existing custom instructions detected! Migrate them into MyBrain first (style/preferences -> 01_IDENTITY\PROFILE.md, global agent rules -> _SYSTEM\PROTOCOL.md, project rules -> 02_PROJECTS\<slug>\MEMORY.md), then re-run with -Force (a backup will still be saved)."
+        Add-Issue "SKIPPED $target - existing custom instructions detected! Original snapshot saved in $backupDir. Migrate them into MyBrain first (style/preferences -> 01_IDENTITY\PROFILE.md, global agent rules -> _SYSTEM\PROTOCOL.md, project rules -> 02_PROJECTS\<slug>\MEMORY.md), then re-run with -Force (you can always revert later with -Restore)."
         continue
     }
-    Invoke-Change "write global pointer $target (existing file backed up if present)" {
+    Invoke-Change "write global pointer $target (original preserved in $backupDir)" {
         New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
         if ($exists) { Copy-Item $target "$target.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
         [System.IO.File]::WriteAllText($target, $globalPointer, $utf8)
@@ -107,10 +196,6 @@ foreach ($target in $pointerTargets) {
 
 # 2. Link brain-owned skills into ~/.claude/skills and ~/.agents/skills (Claude Code + Codex)
 Write-Step "Checking brain skills..."
-$skillTargetDirs = @(
-    (Join-Path $env:USERPROFILE ".claude\skills"),
-    (Join-Path $env:USERPROFILE ".agents\skills")
-)
 if (Test-Path $skillSrc) {
     foreach ($userSkills in $skillTargetDirs) {
         foreach ($skill in Get-ChildItem $skillSrc -Directory) {
