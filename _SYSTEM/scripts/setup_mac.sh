@@ -7,14 +7,18 @@
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --check
 #   Skip registering the 5-minute background sync LaunchAgent:
 #     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --no-sync-task
+#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; backup is still created):
+#     bash "<BRAIN>/_SYSTEM/scripts/setup_mac.sh" --force
 set -euo pipefail
 
 CHECK=0
 NO_SYNC_TASK=0
+FORCE=0
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=1 ;;
     --no-sync-task) NO_SYNC_TASK=1 ;;
+    --force) FORCE=1 ;;
   esac
 done
 
@@ -71,6 +75,14 @@ for TARGET in "$HOME/.gemini/GEMINI.md" "$HOME/.claude/CLAUDE.md" "$HOME/.codex/
   if [ -f "$TARGET" ] && [ "$(cat "$TARGET")" = "$GLOBAL_POINTER" ]; then
     echo "  ok: $TARGET"
     continue
+  fi
+  if [ -f "$TARGET" ] && [ -s "$TARGET" ] && ! grep -q "# Global Brain Pointer - MyBrain" "$TARGET"; then
+    if [ "$FORCE" -eq 0 ]; then
+      echo "  ! SKIPPED $TARGET - existing custom instructions detected!"
+      echo "    Migrate them into MyBrain first (style/preferences -> 01_IDENTITY/PROFILE.md, global agent rules -> _SYSTEM/PROTOCOL.md, project rules -> 02_PROJECTS/<slug>/MEMORY.md), then re-run with --force (a backup will still be saved)."
+      ISSUES=$((ISSUES + 1))
+      continue
+    fi
   fi
   if [ "$CHECK" -eq 1 ]; then
     echo "  would change: write global pointer $TARGET"

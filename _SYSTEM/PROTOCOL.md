@@ -41,3 +41,8 @@ Whenever the user mentions or starts a new project not yet in `_SYSTEM/ROUTER.md
   `git pull --rebase --autostash origin main`
 - **Hard security rule:** Never commit API keys, tokens, passwords, `.env` files, `keys.json`, or sensitive credentials into `MyBrain`.
 - **Keep your personal brain repository Private** on GitHub.
+
+## 6. Custom User Rules (Migrated Global Agent Rules)
+- Global cross-project rules migrated from existing `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, or `~/.codex/AGENTS.md` files (e.g., global coding standards, testing rules, tool conventions) live here.
+- Personal identity, tone, language, and reply-style preferences live in `01_IDENTITY/PROFILE.md` instead.
+

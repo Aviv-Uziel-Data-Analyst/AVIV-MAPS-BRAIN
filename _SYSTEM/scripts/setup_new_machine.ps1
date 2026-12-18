@@ -6,8 +6,10 @@
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Check
 #   Skip registering the 5-minute sync scheduled task:
 #     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -NoSyncTask
+#   Replace existing non-MyBrain global instruction files (after migrating them into MyBrain; backup is still created):
+#     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Force
 # Keep this file ASCII-only for Windows PowerShell 5.1 compatibility.
-param([switch]$Check, [switch]$NoSyncTask)
+param([switch]$Check, [switch]$NoSyncTask, [switch]$Force)
 
 $ErrorActionPreference = "Stop"
 $scripts   = $PSScriptRoot
@@ -86,8 +88,14 @@ $pointerTargets = @(
 )
 foreach ($target in $pointerTargets) {
     $exists = Test-Path $target
-    if ($exists -and (([System.IO.File]::ReadAllText($target) -replace "`r", "").TrimEnd() -ceq ($globalPointer -replace "`r", "").TrimEnd())) {
+    $current = if ($exists) { [System.IO.File]::ReadAllText($target) } else { "" }
+    if ($exists -and (($current -replace "`r", "").TrimEnd() -ceq ($globalPointer -replace "`r", "").TrimEnd())) {
         Write-Step "  ok: $target"
+        continue
+    }
+    $hasCustomRules = $exists -and ($current.Trim().Length -gt 0) -and ($current -notmatch "# Global Brain Pointer - MyBrain")
+    if ($hasCustomRules -and -not $Force) {
+        Add-Issue "SKIPPED $target - existing custom instructions detected! Migrate them into MyBrain first (style/preferences -> 01_IDENTITY\PROFILE.md, global agent rules -> _SYSTEM\PROTOCOL.md, project rules -> 02_PROJECTS\<slug>\MEMORY.md), then re-run with -Force (a backup will still be saved)."
         continue
     }
     Invoke-Change "write global pointer $target (existing file backed up if present)" {
