@@ -71,9 +71,11 @@ MyBrain/
 | Script | Platform | Purpose |
 | :--- | :--- | :--- |
 | [route_lint.py](scripts/route_lint.py) | Windows / Mac / Linux | Checks zero broken links in `ROUTER.md` and `areas/*.md`, verifies every project has `MEMORY.md` + area router, and catches orphan project notes. Updates `_SYSTEM/ALERTS.md`. |
-| [sync_brain.ps1](scripts/sync_brain.ps1) | Windows (optional) | Self-healing Git sync: runs `route_lint.py`, auto-commits, rebases onto `origin/main`, and safely backs up simultaneous edit conflicts to `conflict/<pc>-<timestamp>` without data loss. |
-| [sync_brain_silent.vbs](scripts/sync_brain_silent.vbs) | Windows (optional) | Runs `sync_brain.ps1` silently with no popup window. |
-| [setup_new_machine.ps1](scripts/setup_new_machine.ps1) | Windows (optional) | One-click setup: writes `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md`, links `brain-cleanup` skill (`~/.claude/skills` + `~/.agents/skills`), and optionally registers a 5-minute silent sync scheduled task. |
+| [setup_new_machine.ps1](scripts/setup_new_machine.ps1) | Windows 10 & 11 | One-click setup: runs path/Git/Python preflight checks, writes `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md`, links `brain-cleanup` skill, and optionally registers a 5-minute silent sync task. |
+| [sync_brain.ps1](scripts/sync_brain.ps1) | Windows 10 & 11 | Self-healing Git sync: runs `route_lint.py`, auto-commits, rebases onto `origin/main`, and safely backs up simultaneous edit conflicts to `conflict/<pc>-<timestamp>` without data loss. |
+| [sync_brain_silent.vbs](scripts/sync_brain_silent.vbs) | Windows 10 & 11 | Runs `sync_brain.ps1` silently with no popup window. |
+| [setup_mac.sh](scripts/setup_mac.sh) | macOS & Linux | One-click setup: runs path/Git/Python3 preflight checks, writes global pointers for Antigravity + Claude Code + Codex, links `brain-cleanup` skill, and installs a 5-minute macOS LaunchAgent sync. |
+| [sync_brain.sh](scripts/sync_brain.sh) | macOS & Linux | Self-healing Git sync equivalent of `sync_brain.ps1` for macOS and Linux. |
 
 ---
 

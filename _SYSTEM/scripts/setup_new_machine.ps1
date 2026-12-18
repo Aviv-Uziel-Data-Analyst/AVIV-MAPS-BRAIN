@@ -1,11 +1,11 @@
-# MyBrain 1-click setup for Windows (safe to re-run any time).
+# MyBrain 1-click setup for Windows 10 & Windows 11 (safe to re-run any time).
 # Usage:
-#   Full setup (pointers + skill link + silent 5-min Git sync):
-#     powershell -ExecutionPolicy Bypass -File <BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1
+#   Full setup (pointers + skills + silent 5-min Git sync):
+#     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1"
 #   Report only (dry run, changes nothing):
-#     powershell -ExecutionPolicy Bypass -File <BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1 -Check
+#     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -Check
 #   Skip registering the 5-minute sync scheduled task:
-#     powershell -ExecutionPolicy Bypass -File <BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1 -NoSyncTask
+#     powershell.exe -ExecutionPolicy Bypass -File "<BRAIN>\_SYSTEM\scripts\setup_new_machine.ps1" -NoSyncTask
 # Keep this file ASCII-only for Windows PowerShell 5.1 compatibility.
 param([switch]$Check, [switch]$NoSyncTask)
 
@@ -27,7 +27,38 @@ function Invoke-Change([string]$what, [scriptblock]$action) {
     catch { Add-Issue "$what failed: $($_.Exception.Message)" }
 }
 
-Write-Step "MyBrain setup at: $brain"
+function Test-RealPython {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { return $false }
+    # Windows 10/11 ships a fake python.exe Microsoft Store stub; verify it actually runs Python
+    try {
+        $out = & $cmd.Source -c "print(1)" 2>$null
+        return ("$out".Trim() -eq "1")
+    } catch { return $false }
+}
+
+Write-Step "MyBrain setup at: $brain (Windows $([Environment]::OSVersion.Version.Major).$([Environment]::OSVersion.Version.Minor) build $([Environment]::OSVersion.Version.Build))"
+
+# 0. Environment & path hygiene checks (Windows 10 & 11)
+if ($brain -match "OneDrive|Dropbox|Google Drive|\\Downloads(\\|$)|\\Desktop(\\|$)|\\Temp(\\|$)") {
+    Write-Step "  ! WARNING: '$brain' looks like a cloud-synced or temporary folder. Cloud sync can corrupt .git; recommended path is C:\MyBrain"
+}
+if ([regex]::IsMatch($brain, "[^\x00-\x7F]")) {
+    Write-Step "  ! WARNING: '$brain' contains non-ASCII characters. Some Windows CLI tools mishandle non-ASCII paths; recommended path is C:\MyBrain"
+}
+
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    Write-Step "  ok: git ($((git --version) -join ' '))"
+} else {
+    Add-Issue "Git is missing. Install via 'winget install --id Git.Git -e' or download from https://git-scm.com/download/win"
+}
+
+$hasPython = Test-RealPython
+if ($hasPython) {
+    Write-Step "  ok: python ($((python --version 2>&1) -join ' '))"
+} else {
+    Add-Issue "Python 3 is missing (or only Windows Store stub is present). Install via 'winget install --id Python.Python.3.13 -e' or https://www.python.org/downloads/"
+}
 
 # 1. Global pointer files for Antigravity (~/.gemini/GEMINI.md), Claude Code (~/.claude/CLAUDE.md), and Codex (~/.codex/AGENTS.md)
 Write-Step "Checking global AI agent pointers..."
@@ -101,7 +132,7 @@ if (-not (Test-Path $alertFile)) {
     }
 }
 
-# 4. Optional: Silent 5-minute Git auto-sync scheduled task
+# 4. Optional: Silent 5-minute Git auto-sync scheduled task (Windows 10 & 11, no admin required)
 if (-not $NoSyncTask) {
     Write-Step "Checking silent 5-minute Git sync task..."
     $vbsArgs = "//B //Nologo `"$(Join-Path $scripts 'sync_brain_silent.vbs')`""
@@ -119,12 +150,12 @@ if (-not $NoSyncTask) {
     }
 }
 
-# 5. Run route_lint.py if Python is installed
-if (Get-Command python -ErrorAction SilentlyContinue) {
+# 5. Run route_lint.py if real Python 3 is installed
+if ($hasPython) {
     Write-Step "Running route_lint.py..."
     & python -X utf8 (Join-Path $scripts "route_lint.py")
 } else {
-    Write-Step "  note: Python not found in PATH; install Python 3 to run route_lint.py and brain_scan.py."
+    Write-Step "  note: install Python 3 to run route_lint.py and brain_scan.py."
 }
 
 Write-Step "DONE: $($changes.Count) change(s), $($issues.Count) issue(s)."

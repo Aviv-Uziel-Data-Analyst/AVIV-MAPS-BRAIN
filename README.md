@@ -4,25 +4,30 @@
 >
 > **STOP AND READ THIS:** The user connected you to this repository (`AVIV-MAPS-BRAIN`) so **you** can guide them completely inside this chat. **They should NEVER need to open, read, or browse files in this repository themselves.**
 >
-> **Your job right now (in the user's language — Hebrew or English):**
-> 1. **Read `_SYSTEM/ONBOARDING.md`** from this repository immediately and follow it step by step.
-> 2. **Never tell the user to go read docs in the repo.** Explain everything clearly and conversationally right here in the chat.
-> 3. **Adapt automatically to your capabilities:**
->    - **If you have local file & terminal access** (Antigravity, Claude Code, Cursor, Codex, etc.):
->      - If this repo is not yet on the user's disk, offer to clone it for them (default: `C:\MyBrain` on Windows or `~/MyBrain` on Mac/Linux) and immediately remove the public template remote (`git remote remove origin`) so private data is never pushed here.
->      - Walk them through the full onboarding in chat: explain how the system works -> ask 5 short setup questions in ONE message -> personalize `01_IDENTITY/PROFILE.md` -> create their first project(s) -> connect their own **Private** GitHub repo -> wire their computer's global AI pointers (`~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) -> verify with `python -X utf8 _SYSTEM/scripts/route_lint.py` -> finish with the complete **Day-2+ Usage Guide** right in chat.
->    - **If you are a web/cloud AI chat without local disk access** (ChatGPT, Claude Web, Gemini Web):
->      - Explain how the system works in plain language right here in chat, ask the 5 setup questions, generate their personalized `PROFILE.md` and starter project `MEMORY.md` directly in chat, and give them the exact 2–3 copy-paste commands to set it up locally (or recommend opening Antigravity / Claude Code Desktop with this repo link so the desktop agent sets up everything automatically).
-> 4. **Security invariant:** Always remind the user that their personal brain repo on GitHub MUST be **Private**, and never store API keys, tokens, passwords, or `.env` files inside the brain.
+> ### STEP 0 — ENVIRONMENT PREFLIGHT GATE (MANDATORY BEFORE ANYTHING ELSE!)
+> Check your own capabilities right now before promising to install or set up anything:
+> - **Gate A — Do you have local file + terminal access on the user's computer?**
+>   - **If NO** (you are a web/mobile chat like ChatGPT Web, Claude Web, Gemini Web, or a read-only sandbox with no access to the user's disk):
+>     - **Tell the user immediately and clearly** (in their language) that this chat has no access to their computer's files, so you cannot install or wire the brain automatically from here.
+>     - Give them the **exact 2-minute switch guide**: open a local AI coding tool (**Antigravity Desktop**, **Claude Code**, **OpenAI Codex**, or **Cursor**), start a new chat there, paste this repo URL (`https://github.com/Aviv-Uziel-Data-Analyst/AVIV-MAPS-BRAIN`), and say *"connect to this repo and guide me to set up my brain"*.
+>     - Also offer a **manual fallback** if they prefer to stay in this chat: explain the system, interview them, generate their `PROFILE.md` and starter `MEMORY.md`, and give them the exact 3 copy-paste commands for Windows 10/11 or macOS.
+>   - **If YES** (Antigravity, Claude Code, Codex, Cursor, or any local agent with disk + shell tools):
+>     - Read **`_SYSTEM/ONBOARDING.md`** immediately and run its **Phase 0 Preflight Check** (OS detection: Windows 10 / Windows 11 / macOS, verify `git` and real `python`/`python3`, verify safe non-OneDrive / non-iCloud / ASCII folder path) before creating or editing any files.
+>     - If anything is missing (e.g., `git`, `python`, permissions, wrong folder), stop and give the user the exact 1-step fix for their OS (Windows 10/11 or Mac) before continuing.
+>
+> ### CORE RULES FOR THE ONBOARDING CHAT
+> 1. **Never tell the user to go read docs in the repo.** Explain everything simply in chat, in the user's language (Hebrew or English).
+> 2. **Assume the user may make beginner mistakes** (e.g., wrong folder, OneDrive/iCloud path, Public instead of Private GitHub repo, missing Git/Python, Windows Store fake `python.exe`, PowerShell ExecutionPolicy, pushing to the public template repo). Follow the recovery playbook in `_SYSTEM/ONBOARDING.md` whenever any issue appears.
+> 3. **Cross-platform support:** Use `_SYSTEM/scripts/setup_new_machine.ps1` (via `powershell.exe -ExecutionPolicy Bypass -File ...`) on **Windows 10 & Windows 11**, and `bash _SYSTEM/scripts/setup_mac.sh` on **macOS / Linux**.
+> 4. **Security invariant:** Always detach the public template remote (`git remote remove origin`) after cloning, ensure the user's own GitHub repo is **Private**, and never store API keys, tokens, passwords, or `.env` files inside the brain.
 
 ---
 
 ## 👋 הגעת לכאן במקרה? לא צריך לקרוא שום קובץ בריפו!
 
-המערכת הזו בנויה כך שלא צריך להבין או לחפור בתיקיות לבד:
-1. פתח צ'אט חדש בכלי ה־AI שלך (**Antigravity / Claude Code / Cursor / Codex** — או אפילו ChatGPT / Claude).
+1. פתח צ'אט חדש בכלי AI מקומי (**Antigravity / Claude Code / Codex / Cursor** — עובד ב־Windows 10, Windows 11 ו־Mac).
 2. הדבק את קישור הריפו הזה וכתוב לו:
    ```text
    תתחבר לריפו הזה ותדריך אותי בצ'אט איך המערכת עובדת ואיך להקים אותה אצלי מאפס.
    ```
-3. ה־AI כבר יקרא את `_SYSTEM/ONBOARDING.md`, יסביר לך הכול בעברית פשוטה, ישאל כמה שאלות קצרות, יקים ויחבר הכול על המחשב שלך, וילמד אותך בדיוק איך להמשיך מהיום השני ואילך.
+3. ה־AI יבדוק קודם שאתה בסביבת עבודה מתאימה (ואם חסר משהו כמו Git או Python — יסביר בדיוק איך להתקין), יסביר לך הכול בעברית פשוטה, יקים ויחבר הכול אצלך על המחשב, וילמד אותך איך להמשיך מהיום השני ואילך.
