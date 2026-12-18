@@ -1,0 +1,12 @@
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+_SYSTEM/ALERTS.md
+.DS_Store
+Thumbs.db
+*.tmp
+.env
+.env.*
+keys.json
+*.pem
+*.key
